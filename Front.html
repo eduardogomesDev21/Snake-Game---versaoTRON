@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SNAKE - TRON: O Legado</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap');
+
+        body {
+            background-color: #050505;
+            color: #fff;
+            font-family: 'Orbitron', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        h1 {
+            color: #ff8c00;
+            text-shadow: 0 0 10px #ff8c00, 0 0 20px #ff8c00;
+            margin-bottom: 5px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        p {
+            color: #00ffff;
+            text-shadow: 0 0 5px #00ffff;
+            margin-top: 0;
+            margin-bottom: 10px;
+        }
+
+        #game-container {
+            position: relative;
+            padding: 10px;
+            background: linear-gradient(45deg, #111, #000);
+            border: 2px solid #ff8c00;
+            box-shadow: 0 0 20px rgba(255, 140, 0, 0.4), inset 0 0 20px rgba(255, 140, 0, 0.2);
+            border-radius: 10px;
+        }
+
+        canvas {
+            display: block;
+            background-color: #000;
+            background-image:
+                linear-gradient(rgba(255, 255, 255, 0.15) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.15) 1px, transparent 1px);
+            background-size: 20px 20px;
+            border-radius: 5px;
+        }
+
+        .instructions {
+            margin-top: 20px;
+            font-size: 14px;
+            text-align: center;
+            color: #ccc;
+            max-width: 600px;
+        }
+        
+        .instructions span {
+            color: #ff8c00;
+            font-weight: bold;
+        }
+        
+        .food-text {
+            color: #00ffff;
+            font-weight: bold;
+        }
+
+        #highScore {
+            margin-top: 10px;
+            color: #00ffff;
+            font-weight: bold;
+            font-size: 18px;
+            text-shadow: 0 0 5px #00ffff;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>TRON: Snake</h1>
+    <p>A Batalha na Grade</p>
+
+    <div id="game-container">
+        <canvas id="gameCanvas" width="600" height="400"></canvas>
+    </div>
+
+    <div id="highScore">Pontuação Máxima: 0</div>
+
+    <div class="instructions">
+        Use as <span>Setas do Teclado</span> ou <span>W A S D</span> para pilotar a moto de luz.<br>
+        Colete os <span class="food-text">Discos de Identidade</span> para aumentar a sua cauda de luz. Cuidado com as paredes e a sua própria linha!
+    </div>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+
+        const gridSize = 20;
+        const tileCountX = canvas.width / gridSize;
+        const tileCountY = canvas.height / gridSize;
+
+        let snake = [];
+        let velocity = {x: 1, y: 0};
+        let nextVelocity = {x: 1, y: 0};
+        let apple = {x: 15, y: 10};
+        let score = 0;
+        let gameOver = false;
+        let gameLoopTimeout;
+
+        // Backend URL
+        const backendURL = "http://127.0.0.1:8000/score";
+
+        function initGame() {
+            const startX = Math.floor(tileCountX / 4);
+            const startY = Math.floor(tileCountY / 2);
+            
+            snake = [
+                {x: startX, y: startY}, 
+                {x: startX-1, y: startY}, 
+                {x: startX-2, y: startY}
+            ];
+            
+            velocity = {x: 1, y: 0};
+            nextVelocity = {x: 1, y: 0};
+            score = 0;
+            gameOver = false;
+            
+            placeApple();
+            if (gameLoopTimeout) clearTimeout(gameLoopTimeout);
+            gameLoop();
+        }
+
+        function placeApple() {
+            let valid = false;
+            while(!valid) {
+                apple.x = Math.floor(Math.random() * tileCountX);
+                apple.y = Math.floor(Math.random() * tileCountY);
+                valid = true;
+                for (let part of snake) {
+                    if (part.x === apple.x && part.y === apple.y) {
+                        valid = false;
+                        break;
+                    }
+                }
+            }
+        }
+
+        function gameLoop() {
+            if(gameOver) {
+                drawGameOver();
+                sendScoreToBackend();
+                return;
+            }
+            
+            let speed = Math.max(40, 100 - (score * 2.5));
+            gameLoopTimeout = setTimeout(function() {
+                update();
+                draw();
+                if (!gameOver) requestAnimationFrame(gameLoop);
+            }, speed);
+        }
+
+        function update() {
+            velocity = { ...nextVelocity };
+            if(velocity.x === 0 && velocity.y === 0) return;
+
+            const head = {x: snake[0].x + velocity.x, y: snake[0].y + velocity.y};
+            
+            if(head.x < 0 || head.x >= tileCountX || head.y < 0 || head.y >= tileCountY) {
+                gameOver = true;
+                return;
+            }
+            
+            for(let i = 0; i < snake.length; i++){
+                if(head.x === snake[i].x && head.y === snake[i].y){
+                    gameOver = true;
+                    return;
+                }
+            }
+            
+            snake.unshift(head);
+            
+            if(head.x === apple.x && head.y === apple.y) {
+                score++;
+                placeApple();
+            } else {
+                snake.pop();
+            }
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Desenhar Disco (Comida)
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = "#00ffff"; 
+            ctx.fillStyle = "#ffffff";   
+            ctx.beginPath();
+            ctx.arc(apple.x * gridSize + gridSize/2, apple.y * gridSize + gridSize/2, gridSize/2 - 3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = "#00ffff";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.closePath();
+
+            // Desenhar Cauda
+            ctx.shadowBlur = 12;
+            ctx.shadowColor = "#ff4500"; 
+            ctx.fillStyle = "rgba(255, 140, 0, 0.85)"; 
+            for(let i = 1; i < snake.length; i++) {
+                ctx.fillRect(snake[i].x * gridSize + 1, snake[i].y * gridSize + 1, gridSize - 2, gridSize - 2);
+            }
+
+            // Desenhar Cabeça
+            ctx.shadowBlur = 20;
+            ctx.shadowColor = "#ffbb00"; 
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(snake[0].x * gridSize, snake[0].y * gridSize, gridSize, gridSize);
+            ctx.fillStyle = "#ff8c00";
+            ctx.fillRect(snake[0].x * gridSize + 3, snake[0].y * gridSize + 3, gridSize - 6, gridSize - 6);
+
+            // Pontuação atual
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = "rgba(0, 255, 255, 0.8)";
+            ctx.font = "16px 'Orbitron', Arial";
+            ctx.fillText("Pontos: " + score, 10, 25);
+        }
+
+        function drawGameOver() {
+            ctx.fillStyle = "rgba(0, 0, 0, 0.75)";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = "#ff0000";
+            ctx.fillStyle = "#ff3333";
+            ctx.font = "bold 40px 'Orbitron', Arial";
+            ctx.textAlign = "center";
+            ctx.fillText("FIM DE JOGO", canvas.width / 2, canvas.height / 2 - 15);
+
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = "#00ffff";
+            ctx.fillStyle = "#00ffff";
+            ctx.font = "18px 'Orbitron', Arial";
+            ctx.fillText("Pressione ESPAÇO para reiniciar", canvas.width / 2, canvas.height / 2 + 30);
+
+            ctx.textAlign = "left";
+        }
+
+        document.addEventListener("keydown", e => {
+            switch(e.key) {
+                case "ArrowUp": case "w": case "W": if(velocity.y !== 1) nextVelocity = {x: 0, y: -1}; break;
+                case "ArrowDown": case "s": case "S": if(velocity.y !== -1) nextVelocity = {x: 0, y: 1}; break;
+                case "ArrowLeft": case "a": case "A": if(velocity.x !== 1) nextVelocity = {x: -1, y: 0}; break;
+                case "ArrowRight": case "d": case "D": if(velocity.x !== -1) nextVelocity = {x: 1, y: 0}; break;
+                case " ": if(gameOver) initGame(); break;
+            }
+        });
+
+        // Envia a pontuação para o backend
+        function sendScoreToBackend() {
+            fetch(backendURL, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ score: score })
+            })
+            .then(res => res.json())
+            .then(data => updateHighScoreDisplay(data.high_score));
+        }
+
+        // Atualiza a pontuação máxima na tela
+        function updateHighScoreDisplay(highScore) {
+            document.getElementById("highScore").innerText = "Pontuação Máxima: " + highScore;
+        }
+
+        // Pega a pontuação máxima ao iniciar
+        function fetchHighScore() {
+            fetch(backendURL)
+            .then(res => res.json())
+            .then(data => updateHighScoreDisplay(data.high_score));
+        }
+
+        fetchHighScore();
+        initGame();
+    </script>
+</body>
+</html>
